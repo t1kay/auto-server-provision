@@ -1,6 +1,10 @@
 ---
 extends: default
 
+# Third-party collections installed by ansible-galaxy, not our code
+ignore: |
+  collections/
+
 rules:
   line-length:
     max: 140
