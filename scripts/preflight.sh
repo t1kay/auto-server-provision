@@ -162,9 +162,9 @@ check_ssh() {
     echo ""
     echo -e "${BOLD}[4/5] Checking SSH Service...${NC}"
 
-    if ss -tln 2>/dev/null | grep -q ":${SSH_PORT} "; then
+    if grep -q ":${SSH_PORT} " < <(ss -tln 2>/dev/null); then
         pass "SSH is listening on port ${SSH_PORT}"
-    elif netstat -tln 2>/dev/null | grep -q ":${SSH_PORT} "; then
+    elif grep -q ":${SSH_PORT} " < <(netstat -tln 2>/dev/null); then
         pass "SSH is listening on port ${SSH_PORT}"
     else
         fail "SSH is not listening on port ${SSH_PORT}" \
