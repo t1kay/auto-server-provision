@@ -34,3 +34,43 @@ jobs:
 
       - name: shellcheck
         run: shellcheck scripts/*.sh docker/*.sh
+
+  docker-lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PLAY: docker exec ansible-control ansible-playbook -i inventories/docker/hosts.ini playbooks/site.yml
+    defaults:
+      run:
+        shell: bash   # enables pipefail, so a failed playbook is not hidden by tee
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start the lab
+        run: docker compose up -d --build
+
+      - name: Wait for SSH on the nodes
+        run: >
+          docker exec ansible-control
+          ansible all -i inventories/docker/hosts.ini
+          -m ansible.builtin.wait_for_connection -a "timeout=60"
+
+      - name: First run (provision)
+        run: $PLAY
+
+      - name: Second run (must change nothing)
+        run: |
+          $PLAY | tee second-run.log
+          for host in web01 db01; do
+            if ! grep -Eq "^$host +:.* changed=0 " second-run.log; then
+              echo "::error::Playbook is not idempotent on $host (expected changed=0)"
+              exit 1
+            fi
+          done
+
+      - name: Landing page responds on port 8080
+        run: curl -fsS --retry 5 --retry-connrefused http://localhost:8080 | grep "Provisioned successfully"
+
+      - name: Container logs
+        if: failure()
+        run: docker compose logs
