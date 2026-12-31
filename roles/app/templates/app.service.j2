@@ -1,0 +1,22 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Sample API behind Nginx
+After=network.target
+
+[Service]
+User={{ app_name }}
+Environment=APP_ENV={{ env }}
+Environment=APP_HOST={{ app_host }}
+Environment=APP_PORT={{ app_port }}
+ExecStart=/usr/bin/python3 {{ app_dir }}/app.py
+Restart=on-failure
+RestartSec=2
+
+# --- Hardening: the app only needs to read its code and listen on a port ---
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

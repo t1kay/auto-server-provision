@@ -34,6 +34,8 @@
   hosts: webservers
   become: true
   roles:
+    - role: app   # before nginx, so /api/ has a backend from the start
+      tags: app
     - role: nginx
       tags: nginx
 

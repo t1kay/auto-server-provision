@@ -71,6 +71,11 @@ jobs:
       - name: Landing page responds on port 8080
         run: curl -fsS --retry 5 --retry-connrefused http://localhost:8080 | grep "Provisioned successfully"
 
+      - name: Sample app responds through Nginx on /api/
+        run: |
+          curl -fsS --retry 5 --retry-connrefused http://localhost:8080/api/ | tee api.json
+          jq -e '.status == "ok" and .environment == "docker" and .host == "web01"' api.json
+
       - name: web01 can log in to PostgreSQL on db01
         run: |
           docker exec web01 apt-get install -y --no-install-recommends postgresql-client
@@ -80,3 +85,43 @@ jobs:
       - name: Container logs
         if: failure()
         run: docker compose logs
+
+  # The lab has no systemd, so run the app role on the runner itself (a real VM)
+  app-systemd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PLAY: ansible-playbook -i /tmp/hosts.ini playbooks/site.yml --tags app
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Ansible
+        run: |
+          pip install ansible==10.7.0
+          printf '[webservers]\nlocalhost ansible_connection=local ansible_python_interpreter=/usr/bin/python3\n' > /tmp/hosts.ini
+
+      - name: First run (install the service)
+        run: $PLAY
+
+      - name: Second run (must change nothing)
+        run: |
+          $PLAY | tee second-run.log
+          grep -Eq "^localhost +:.* changed=0 " second-run.log
+
+      - name: Service is enabled and restarts after a crash
+        run: |
+          systemctl is-enabled sample-app
+          sudo systemctl kill --signal=SIGKILL sample-app
+          sleep 5
+          curl -fsS http://127.0.0.1:3000/api/
+
+      - name: Service logs
+        if: failure()
+        run: sudo journalctl -u sample-app --no-pager
