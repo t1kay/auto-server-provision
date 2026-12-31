@@ -71,6 +71,12 @@ jobs:
       - name: Landing page responds on port 8080
         run: curl -fsS --retry 5 --retry-connrefused http://localhost:8080 | grep "Provisioned successfully"
 
+      - name: web01 can log in to PostgreSQL on db01
+        run: |
+          docker exec web01 apt-get install -y --no-install-recommends postgresql-client
+          docker exec -e PGPASSWORD=lab-only-password web01 \
+            psql -h db01 -U app -d app -v ON_ERROR_STOP=1 -c "CREATE TABLE ci_check (id int); DROP TABLE ci_check;"
+
       - name: Container logs
         if: failure()
         run: docker compose logs

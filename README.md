@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 Dự án này dùng **Ansible** để tự động cài đặt và cấu hình server Ubuntu.
-Chỉ cần chạy **một lệnh**, server sẽ được cài sẵn: user quản trị, bảo mật SSH, firewall, fail2ban, Docker và Nginx.
+Chỉ cần chạy **một lệnh**, server sẽ được cài sẵn: user quản trị, bảo mật SSH, firewall, fail2ban, Docker, Nginx (trên `web01`) và PostgreSQL (trên `db01`).
 
 🎬 **Video demo:** https://youtu.be/d0qSQEahTS8
 
@@ -12,7 +12,7 @@ Chỉ cần chạy **một lệnh**, server sẽ được cài sẵn: user quả
 
 ## Dự án làm gì?
 
-Playbook chạy lần lượt 4 bước (role):
+Playbook chạy lần lượt 5 bước (role):
 
 | Bước | Role | Việc làm |
 |---|---|---|
@@ -20,6 +20,7 @@ Playbook chạy lần lượt 4 bước (role):
 | 2 | `security` | Chặn đăng nhập root, bật firewall UFW, bật fail2ban chống dò mật khẩu |
 | 3 | `docker` | Cài Docker Engine và Docker Compose |
 | 4 | `nginx` | Cài Nginx, tạo trang web mẫu và tự kiểm tra trang có chạy không |
+| 5 | `postgresql` | Cài PostgreSQL trên `db01`, tạo database và user `app`, chỉ cho `web01` kết nối vào |
 
 Ngoài ra còn có `scripts/preflight.sh` để **kiểm tra server trước khi cài** (OS, RAM, ổ đĩa, SSH, Python).
 
@@ -73,7 +74,7 @@ Mở trình duyệt: http://localhost:8080
 docker compose down
 ```
 
-> **Lưu ý:** Trong Docker, các phần cần quyền hệ thống (firewall, fail2ban, hostname, múi giờ) sẽ được **tự động bỏ qua**. Nếu khởi động lại container thì Nginx không tự bật lại — chỉ cần chạy lại bước 4.
+> **Lưu ý:** Trong Docker, các phần cần quyền hệ thống (firewall, fail2ban, hostname, múi giờ) sẽ được **tự động bỏ qua**. Nếu khởi động lại container thì Nginx và PostgreSQL không tự bật lại — chỉ cần chạy lại bước 4.
 
 ---
 
@@ -178,6 +179,30 @@ ansible-playbook -i inventories/prod/hosts.ini playbooks/site.yml
 
 ---
 
+## Đặt mật khẩu database
+
+Ở dev và prod, user `app` được tạo **chưa có mật khẩu** nên chưa đăng nhập từ xa được. Đặt mật khẩu trong một file mã hoá bằng `ansible-vault` (ví dụ cho dev):
+
+```bash
+ansible-vault create inventories/dev/group_vars/dbservers.yml
+```
+
+Thêm dòng này vào file rồi lưu lại:
+
+```yaml
+postgresql_password: "mật-khẩu-của-bạn"
+```
+
+Từ đó, thêm `--ask-vault-pass` mỗi khi chạy playbook:
+
+```bash
+ansible-playbook playbooks/site.yml --ask-vault-pass
+```
+
+> Mật khẩu trong `inventories/docker/` chỉ để chạy thử, đừng dùng lại cho server thật.
+
+---
+
 ## Mẹo hay dùng
 
 **Chỉ chạy một phần** bằng `--tags`:
@@ -186,7 +211,7 @@ ansible-playbook -i inventories/prod/hosts.ini playbooks/site.yml
 ansible-playbook playbooks/site.yml --tags nginx
 ```
 
-Các tag có sẵn: `common`, `security`, `docker`, `nginx`, `packages`, `users`, `system`, `ssh`, `firewall`, `fail2ban`, `verify`.
+Các tag có sẵn: `common`, `security`, `docker`, `nginx`, `postgresql`, `packages`, `users`, `system`, `ssh`, `firewall`, `fail2ban`, `verify`.
 
 **Xem trước thay đổi** mà không áp dụng (chỉ dùng sau lần chạy thật đầu tiên):
 
@@ -203,7 +228,7 @@ ansible-playbook playbooks/site.yml --check --diff
 ```
 auto-server-provision/
 ├── playbooks/site.yml     # Playbook chính
-├── roles/                 # common, security, docker, nginx
+├── roles/                 # common, security, docker, nginx, postgresql
 ├── inventories/           # dev, prod, docker (danh sách server + cấu hình)
 ├── scripts/preflight.sh   # Kiểm tra server trước khi cài
 ├── docker/                # File dựng môi trường Docker để chạy thử
