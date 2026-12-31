@@ -1,0 +1,26 @@
+---
+# ============================================
+# Role: postgresql — Default variables
+# Override these in inventories/<env>/group_vars
+# ============================================
+
+skip_firewall: false
+
+# Version shipped by Ubuntu 22.04 (use 16 on Ubuntu 24.04)
+postgresql_version: 14
+
+# --- Server ---
+postgresql_port: 5432
+postgresql_listen_addresses: "*"
+postgresql_max_connections: 100
+
+# --- Application database ---
+postgresql_db: app
+postgresql_user: app
+# Empty = the user is created without a password and cannot log in remotely.
+# Keep real passwords in an ansible-vault file, never in plain text (see README).
+postgresql_password: ""
+
+# --- Remote access: only these IPv4 addresses may connect (pg_hba.conf + UFW) ---
+# Default: every host in the webservers group.
+postgresql_allowed_clients: "{{ groups['webservers'] | default([]) | map('extract', hostvars, 'ansible_host') | list }}"

@@ -1,0 +1,12 @@
+# {{ ansible_managed }}
+# TYPE  DATABASE  USER  ADDRESS  METHOD
+
+# Local access: the OS user must match the database user
+local   all   all                  peer
+host    all   all   127.0.0.1/32   scram-sha-256
+host    all   all   ::1/128        scram-sha-256
+
+# Remote access: application user only, on its own database
+{% for client in postgresql_allowed_clients %}
+host    {{ postgresql_db }}   {{ postgresql_user }}   {{ client }}{{ '/32' if client is match('^[0-9.]+$') else '' }}   scram-sha-256
+{% endfor %}

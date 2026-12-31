@@ -21,3 +21,8 @@ nginx_custom_headers:
   - { name: X-Debug-Mode, value: enabled }
 nginx_upstream_servers:
   - 127.0.0.1:3000
+
+# --- PostgreSQL ---
+postgresql_password: lab-only-password   # throw-away lab only, never reuse
+postgresql_allowed_clients:
+  - samenet   # container IPs are dynamic: allow the whole lab network

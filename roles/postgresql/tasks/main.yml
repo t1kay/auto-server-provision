@@ -1,0 +1,85 @@
+---
+# ============================================
+# Role: postgresql
+# Applies to: dbservers
+# Purpose: Install PostgreSQL, create the application database and user
+# ============================================
+
+- name: Install PostgreSQL packages
+  ansible.builtin.apt:
+    name:
+      - "postgresql-{{ postgresql_version }}"
+      - python3-psycopg2   # required by community.postgresql modules
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  tags: packages
+
+- name: Deploy PostgreSQL settings
+  ansible.builtin.template:
+    src: postgresql.conf.j2
+    dest: "/etc/postgresql/{{ postgresql_version }}/main/conf.d/ansible.conf"
+    owner: postgres
+    group: postgres
+    mode: "0644"
+  notify: Restart postgresql
+
+- name: Deploy pg_hba.conf
+  ansible.builtin.template:
+    src: pg_hba.conf.j2
+    dest: "/etc/postgresql/{{ postgresql_version }}/main/pg_hba.conf"
+    owner: postgres
+    group: postgres
+    mode: "0640"
+    backup: true
+  notify: Reload postgresql
+
+- name: Ensure PostgreSQL is started and enabled
+  ansible.builtin.service:
+    name: postgresql
+    state: started
+    enabled: true
+
+# Apply a pending restart before connecting to the server
+- name: Flush handlers
+  ansible.builtin.meta: flush_handlers
+
+- name: Verify PostgreSQL accepts connections on port {{ postgresql_port }}
+  community.postgresql.postgresql_ping:
+    login_port: "{{ postgresql_port }}"
+  become: true
+  become_user: postgres
+  register: postgresql_health
+  until: postgresql_health.is_available | default(false)
+  retries: 5
+  delay: 2
+  tags: verify
+
+- name: Create application user
+  community.postgresql.postgresql_user:
+    name: "{{ postgresql_user }}"
+    password: "{{ postgresql_password | default(omit, true) }}"
+    login_port: "{{ postgresql_port }}"
+  become: true
+  become_user: postgres
+
+- name: Create application database
+  community.postgresql.postgresql_db:
+    name: "{{ postgresql_db }}"
+    owner: "{{ postgresql_user }}"
+    encoding: UTF-8
+    template: template0   # allows UTF-8 whatever the server locale is
+    login_port: "{{ postgresql_port }}"
+  become: true
+  become_user: postgres
+
+- name: Allow PostgreSQL through UFW from allowed clients only
+  community.general.ufw:
+    rule: allow
+    from_ip: "{{ item }}"
+    port: "{{ postgresql_port | string }}"
+    proto: tcp
+    comment: PostgreSQL
+  loop: "{{ postgresql_allowed_clients }}"
+  when: not skip_firewall
+  tags: firewall

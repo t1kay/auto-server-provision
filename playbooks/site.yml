@@ -36,3 +36,10 @@
   roles:
     - role: nginx
       tags: nginx
+
+- name: Database servers
+  hosts: dbservers
+  become: true
+  roles:
+    - role: postgresql
+      tags: postgresql
