@@ -1,0 +1,87 @@
+---
+# ============================================
+# Role: app
+# Applies to: webservers
+# Purpose: Run a small sample API behind Nginx (/api/)
+# ============================================
+
+# The app only uses the Python standard library: nothing else to install
+- name: Install Python
+  ansible.builtin.apt:
+    name: python3
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  tags: packages
+
+- name: Create app system user
+  ansible.builtin.user:
+    name: "{{ app_name }}"
+    system: true
+    shell: /usr/sbin/nologin
+    home: "{{ app_dir }}"
+    create_home: false
+
+- name: Ensure app directory exists
+  ansible.builtin.file:
+    path: "{{ app_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Deploy app code
+  ansible.builtin.copy:
+    src: app.py
+    dest: "{{ app_dir }}/app.py"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart app
+
+- name: Deploy systemd service
+  ansible.builtin.template:
+    src: app.service.j2
+    dest: "/etc/systemd/system/{{ app_name }}.service"
+    owner: root
+    group: root
+    mode: "0644"
+  register: app_unit
+  notify: Restart app
+  when: not is_container_lab
+
+- name: Reload systemd after a unit change
+  ansible.builtin.systemd:
+    daemon_reload: true
+  when: app_unit is changed   # noqa: no-handler (must run before the service starts)
+
+# No systemd inside the container lab: use a classic init script there
+- name: Deploy init script (container lab)
+  ansible.builtin.template:
+    src: app.init.j2
+    dest: "/etc/init.d/{{ app_name }}"
+    owner: root
+    group: root
+    mode: "0755"
+  notify: Restart app
+  when: is_container_lab
+
+- name: Ensure app is started and enabled
+  ansible.builtin.service:
+    name: "{{ app_name }}"
+    state: started
+    enabled: true
+
+# Apply a pending restart before checking the new version is live
+- name: Flush handlers
+  ansible.builtin.meta: flush_handlers
+
+- name: Verify app responds on port {{ app_port }}
+  ansible.builtin.uri:
+    url: "http://{{ app_host }}:{{ app_port }}/api/"
+    status_code: 200
+  register: app_health
+  until: app_health.status == 200
+  retries: 5
+  delay: 2
+  tags: verify

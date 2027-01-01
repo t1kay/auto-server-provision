@@ -1,0 +1,18 @@
+---
+# ============================================
+# Role: app — Default variables
+# Override these in inventories/<env>/group_vars
+# ============================================
+
+is_container_lab: false
+
+# Environment name shown in the API response
+env: unknown
+
+app_name: sample-app   # service name and system user
+app_dir: "/opt/{{ app_name }}"
+
+# Local only: clients reach the app through Nginx (/api/), never directly.
+# The port must match an entry in nginx_upstream_servers.
+app_host: 127.0.0.1
+app_port: 3000

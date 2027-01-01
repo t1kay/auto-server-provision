@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 Dự án này dùng **Ansible** để tự động cài đặt và cấu hình server Ubuntu.
-Chỉ cần chạy **một lệnh**, server sẽ được cài sẵn: user quản trị, bảo mật SSH, firewall, fail2ban, Docker, Nginx (trên `web01`) và PostgreSQL (trên `db01`).
+Chỉ cần chạy **một lệnh**, server sẽ được cài sẵn: user quản trị, bảo mật SSH, firewall, fail2ban, Docker, Nginx và một app mẫu (trên `web01`) và PostgreSQL (trên `db01`).
 
 🎬 **Video demo:** https://youtu.be/d0qSQEahTS8
 
@@ -12,15 +12,16 @@ Chỉ cần chạy **một lệnh**, server sẽ được cài sẵn: user quả
 
 ## Dự án làm gì?
 
-Playbook chạy lần lượt 5 bước (role):
+Playbook chạy lần lượt 6 bước (role):
 
 | Bước | Role | Việc làm |
 |---|---|---|
 | 1 | `common` | Cài gói cơ bản, tạo user `devops` có quyền sudo, đặt hostname và múi giờ |
 | 2 | `security` | Chặn đăng nhập root, bật firewall UFW, bật fail2ban chống dò mật khẩu |
 | 3 | `docker` | Cài Docker Engine và Docker Compose |
-| 4 | `nginx` | Cài Nginx, tạo trang web mẫu và tự kiểm tra trang có chạy không |
-| 5 | `postgresql` | Cài PostgreSQL trên `db01`, tạo database và user `app`, chỉ cho `web01` kết nối vào |
+| 4 | `app` | Chạy một API mẫu nhỏ bằng Python ở cổng 3000, chỉ truy cập được qua Nginx tại `/api/` |
+| 5 | `nginx` | Cài Nginx, tạo trang web mẫu và tự kiểm tra trang có chạy không |
+| 6 | `postgresql` | Cài PostgreSQL trên `db01`, tạo database và user `app`, chỉ cho `web01` kết nối vào |
 
 Ngoài ra còn có `scripts/preflight.sh` để **kiểm tra server trước khi cài** (OS, RAM, ổ đĩa, SSH, Python).
 
@@ -66,7 +67,7 @@ Xem dòng `PLAY RECAP` ở cuối: thấy `failed=0` là thành công.
 
 **5. Xem kết quả**
 
-Mở trình duyệt: http://localhost:8080
+Mở trình duyệt: http://localhost:8080 (trang web) và http://localhost:8080/api/ (app mẫu)
 
 **6. Tắt khi xong**
 
@@ -74,7 +75,7 @@ Mở trình duyệt: http://localhost:8080
 docker compose down
 ```
 
-> **Lưu ý:** Trong Docker, các phần cần quyền hệ thống (firewall, fail2ban, hostname, múi giờ) sẽ được **tự động bỏ qua**. Nếu khởi động lại container thì Nginx và PostgreSQL không tự bật lại — chỉ cần chạy lại bước 4.
+> **Lưu ý:** Trong Docker, các phần cần quyền hệ thống (firewall, fail2ban, hostname, múi giờ) sẽ được **tự động bỏ qua**. Nếu khởi động lại container thì Nginx, app mẫu và PostgreSQL không tự bật lại — chỉ cần chạy lại bước 4.
 
 ---
 
@@ -154,7 +155,7 @@ Thấy `"ping": "pong"` ở cả `web01` và `db01` là được.
 ansible-playbook playbooks/site.yml
 ```
 
-Kiểm tra: `curl http://192.168.209.11:8080`
+Kiểm tra: `curl http://192.168.209.11:8080` và `curl http://192.168.209.11:8080/api/`
 
 ---
 
@@ -211,7 +212,7 @@ ansible-playbook playbooks/site.yml --ask-vault-pass
 ansible-playbook playbooks/site.yml --tags nginx
 ```
 
-Các tag có sẵn: `common`, `security`, `docker`, `nginx`, `postgresql`, `packages`, `users`, `system`, `ssh`, `firewall`, `fail2ban`, `verify`.
+Các tag có sẵn: `common`, `security`, `docker`, `app`, `nginx`, `postgresql`, `packages`, `users`, `system`, `ssh`, `firewall`, `fail2ban`, `verify`.
 
 **Xem trước thay đổi** mà không áp dụng (chỉ dùng sau lần chạy thật đầu tiên):
 
@@ -228,7 +229,7 @@ ansible-playbook playbooks/site.yml --check --diff
 ```
 auto-server-provision/
 ├── playbooks/site.yml     # Playbook chính
-├── roles/                 # common, security, docker, nginx, postgresql
+├── roles/                 # common, security, docker, app, nginx, postgresql
 ├── inventories/           # dev, prod, docker (danh sách server + cấu hình)
 ├── scripts/preflight.sh   # Kiểm tra server trước khi cài
 ├── docker/                # File dựng môi trường Docker để chạy thử
@@ -245,6 +246,7 @@ auto-server-provision/
 | `UNREACHABLE` hoặc `Permission denied (publickey)` | Chưa chạy `ssh-copy-id`, hoặc sai user/IP trong `hosts.ini`. |
 | `Missing sudo password` | Chưa làm Bước 3 (sudo không mật khẩu). |
 | `curl` không ra trang web | Dev/Docker dùng port **8080**, prod dùng **80**. |
+| `/api/` báo `502 Bad Gateway` | App mẫu chưa chạy. Chạy lại lệnh cài đặt; trên máy ảo có thể xem log bằng `sudo journalctl -u sample-app`. |
 | Docker: `Connection refused` khi mở trang | Nginx chưa chạy. Chạy lại lệnh cài đặt. |
 | Docker: `Cannot connect to the Docker daemon` | Docker Desktop chưa mở. |
 | Docker: port 8080/2221/2222 bị chiếm | Tắt chương trình đang dùng port, hoặc đổi port trong `docker-compose.yml`. |
